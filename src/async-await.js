@@ -6,9 +6,46 @@
 
 const { ignoreAngularFunctionName } = require("./ignoreAngularFunctionName");
 
+function findVariable(scope, name) {
+    while (scope && !scope.set.has(name)) {
+        scope = scope.upper;
+    }
+    return scope && scope.set.get(name);
+}
+
+function isIgnoredLibrary(callee, scope, libraries) {
+    // Resolve the receiver, not a method's name, in the scope of this call.
+    while (callee.type === "MemberExpression") {
+        callee = callee.object;
+    }
+    if (callee.type !== "Identifier") return false;
+
+    const variable = findVariable(scope, callee.name);
+    const def = variable?.defs[0];
+    if (def?.type === "ImportBinding") {
+        return libraries.includes(def.parent.source.value);
+    }
+    if (def?.type !== "Variable" || def.kind !== "const") return false;
+
+    const init = def.node.init;
+    return init?.type === "CallExpression" &&
+        init.callee.name === "require" &&
+        init.arguments.length === 1 &&
+        init.arguments[0].type === "Literal" &&
+        libraries.includes(init.arguments[0].value) &&
+        !findVariable(variable.scope, "require")?.defs.length;
+}
+
 module.exports = {
     type: "suggestion",
     meta: {
+        schema: [{
+            type: "object",
+            properties: {
+                ignoreLibraries: { type: "array", items: { type: "string" }, uniqueItems: true },
+            },
+            additionalProperties: false,
+        }],
         docs: {
             description: "enforce functions with 'Async' naming convention are awaited",
             category: "Possible Errors",
@@ -18,6 +55,7 @@ module.exports = {
     },
 
     create: function (context) {
+        const ignoreLibraries = context.options[0]?.ignoreLibraries || [];
         const MISSING_AWAIT = "The call to '{{name}}' is missing an await";
         const EXTRA_AWAIT = "The call to '{{name}}' has an un-needed await";
 
@@ -65,6 +103,10 @@ module.exports = {
 
             // Skip the rule if this looks like an angular lifecycle event
             if (ignoreAngularFunctionName(idNode.name)) {
+                return;
+            }
+
+            if (ignoreLibraries.length && isIgnoredLibrary(node.callee, context.getScope(), ignoreLibraries)) {
                 return;
             }
 

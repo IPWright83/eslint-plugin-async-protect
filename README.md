@@ -68,6 +68,20 @@ This rule enforces that all functions with an `Async` suffix on their name shoul
 
 There are times when you may wish for an `async` function to run in the background, or where you need to call 3rd party code that doesn't follow the `async-suffix` naming convention. In that case use `// eslint-disable-line async-protect/async-await` to disable the rule for that line.
 
+To skip calls from specific libraries throughout a file, list their exact module names:
+
+```json
+{
+    "rules": {
+        "async-protect/async-await": ["warn", { "ignoreLibraries": ["vendor"] }]
+    }
+}
+```
+
+This covers direct calls and methods on ES imports and `const` bindings from
+`require("vendor")`, including renamed imports. A local variable with the same
+name and imports from `vendor/other` are still checked. The default list is empty.
+
 ##### valid
 ```
 await fooAsync();
