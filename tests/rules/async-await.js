@@ -24,8 +24,30 @@ const ruleTester = new RuleTester();
 const getError = (name, asyncMissing) =>
     asyncMissing ? `The call to '${name}' is missing an await` : `The call to '${name}' has an un-needed await`;
 
+const ignoreVendor = [{ ignoreLibraries: ["vendor"] }];
+const moduleOptions = { sourceType: "module" };
+
 ruleTester.run("async-await", rule, {
     valid: [
+        {
+            code: 'import load from "vendor"; async function run() { await load(); }',
+            parserOptions: moduleOptions,
+            options: ignoreVendor,
+        },
+        {
+            code: 'import { load as loadAsync } from "vendor"; loadAsync();',
+            parserOptions: moduleOptions,
+            options: ignoreVendor,
+        },
+        {
+            code: 'import * as client from "vendor"; client.api.loadAsync();',
+            parserOptions: moduleOptions,
+            options: ignoreVendor,
+        },
+        {
+            code: 'const { loadAsync } = require("vendor"); loadAsync();',
+            options: ignoreVendor,
+        },
         {
             code: `
                 (iife = async function() {
@@ -114,6 +136,28 @@ ruleTester.run("async-await", rule, {
     ],
 
     invalid: [
+        {
+            code: 'import loadAsync from "vendor"; loadAsync();',
+            parserOptions: moduleOptions,
+            errors: [{ message: getError("loadAsync", true), type: "CallExpression" }],
+        },
+        {
+            code: 'import loadAsync from "vendor/other"; loadAsync();',
+            parserOptions: moduleOptions,
+            options: ignoreVendor,
+            errors: [{ message: getError("loadAsync", true), type: "CallExpression" }],
+        },
+        {
+            code: 'import client from "vendor"; function run(client) { client.loadAsync(); }',
+            parserOptions: moduleOptions,
+            options: ignoreVendor,
+            errors: [{ message: getError("loadAsync", true), type: "CallExpression" }],
+        },
+        {
+            code: 'function run(require) { const client = require("vendor"); client.loadAsync(); }',
+            options: ignoreVendor,
+            errors: [{ message: getError("loadAsync", true), type: "CallExpression" }],
+        },
         {
             code: `
                 (iife = async function() {
